@@ -1,21 +1,21 @@
-# Workload Q1: Tra cứu lịch sử khám, chẩn đoán và xét nghiệm theo thời gian và loại hình khám
+# Q1 – Tra cứu lịch sử khám
 
-Kết quả tham chiếu: **1,291 dòng** (dữ liệu 1x) / **12,910 dòng** (dữ liệu scale 10x), kiểm tra tương đương giữa `baseline.sql` và `rewrite.sql` trên cả PostgreSQL và MySQL (`cond_patient_mismatch = 0`, `obs_patient_mismatch = 0`).
+Q1 tra cứu lịch sử khám, chẩn đoán và xét nghiệm theo thời gian và loại hình khám.
 
-## Thứ tự chạy (mỗi hệ quản trị có thư mục riêng: `postgres/`, `mysql/`)
+## Cấu trúc
 
-| Bước | Chạy | Đo / quan sát |
-| --- | --- | --- |
-| 1 | `baseline.sql` | Mốc chuẩn: thời gian, số dòng ước lượng và thực tế (`EXPLAIN (ANALYZE, BUFFERS, SETTINGS)` / `EXPLAIN ANALYZE`) |
-| 2 | `rewrite.sql` | Viết lại truy vấn (02a): lọc sớm `encounters` bằng derived table, bỏ vị từ `patient` thừa, `INNER JOIN observations` trước, `LEFT JOIN conditions` sau cùng |
-| 3 | `index_setup.sql` -> `baseline.sql` -> `index_teardown.sql` | Thiết kế chỉ mục trên SQL gốc (không chạy `ANALYZE` sau khi tạo index để không lẫn với bước Thống kê) |
-| 4 | `stats_setup.sql` -> `baseline.sql` -> `stats_teardown.sql` | Cập nhật thống kê (`SET STATISTICS 1000` trên PG; `STATS_SAMPLE_PAGES = 200` + Histogram 100 buckets trên MySQL) |
-| 5 | `combined_setup.sql` -> `rewrite.sql` -> `combined_teardown.sql` | Tổ hợp: viết lại truy vấn (02a) + thiết kế chỉ mục (giống bước 3) |
+Thư mục `postgres/` và `mysql/` chứa SQL tương ứng cho từng hệ quản trị. `baseline.sql` là truy vấn cơ sở, `rewrite.sql` là truy vấn viết lại. Các cặp `index_*`, `stats_*` và `combined_*` dùng để thiết lập và gỡ chỉ mục, thống kê hoặc tổ hợp kỹ thuật.
 
-Sau mỗi kỹ thuật phải chạy file `*_teardown.sql` tương ứng để đưa cơ sở dữ liệu về trạng thái baseline trước khi đo kỹ thuật tiếp theo.
+## Thứ tự chạy thực nghiệm
 
-## Lưu ý
+Thực hiện riêng trong `postgres/` và `mysql/`. Mỗi dòng dưới đây là một phương án đo độc lập.
 
-- Giữ nguyên hoàn toàn logic và cách thức thực thi câu lệnh SQL từ `claude_step1/Q1_*.sql`.
-- Tên các index (`idx_q1_*`) có tiền tố riêng để `*_teardown.sql` không xóa nhầm index có sẵn.
-- Trong `index_setup.sql` và `combined_setup.sql` không chạy `ANALYZE` trên bảng để giữ nguyên thống kê mặc định như thiết kế ban đầu ở `claude_step1`.
+| Phương án | Thứ tự chạy |
+| --- | --- |
+| Baseline | `baseline.sql` |
+| Viết lại | `rewrite.sql` |
+| Chỉ mục | `index_setup.sql` → `baseline.sql` → `index_teardown.sql` |
+| Thống kê | `stats_setup.sql` → `baseline.sql` → `stats_teardown.sql` |
+| Kết hợp | `combined_setup.sql` → `rewrite.sql` → `combined_teardown.sql` |
+
+Ghi kết quả ở bước truy vấn trước khi chạy teardown. Với chỉ mục, có thể đo thêm `rewrite.sql` sau `baseline.sql` để đánh giá chỉ mục kết hợp viết lại.
